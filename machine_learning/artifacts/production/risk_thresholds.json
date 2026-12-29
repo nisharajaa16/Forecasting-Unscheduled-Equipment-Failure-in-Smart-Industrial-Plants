@@ -1,0 +1,5 @@
+{
+  "optimal_f1_threshold": 0.25,
+  "high_risk": 0.6,
+  "medium_risk": 0.25
+}

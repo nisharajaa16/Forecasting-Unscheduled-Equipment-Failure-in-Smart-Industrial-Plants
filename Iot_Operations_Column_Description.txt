@@ -1,0 +1,237 @@
+────────────────────────────────────────────────────────────────────────────────
+COLUMN DESCRIPTIONS
+────────────────────────────────────────────────────────────────────────────────
+
+── Asset Identity ────────────────────────────────────────────────────────────
+
+1.  asset_id
+    Unique identifier for each IoT-monitored rotating asset
+    (format: ASSET-XXXXXXXX).
+
+2.  observation_date
+    Calendar date of the daily sensor data snapshot used to generate this record
+    (format: YYYY-MM-DD). Spans 2021 through 2024.
+
+3.  asset_type
+    Functional category of the rotating machine.
+    Values: "Centrifugal Pump", "Compressor", "Electric Motor",
+            "Conveyor Drive", "Cooling Tower Fan", "Hydraulic Unit".
+    Compressors and Centrifugal Pumps tend to show the most informative
+    vibration signatures; Electric Motors exhibit strong electrical telemetry.
+
+4.  facility_id
+    Identifier of the industrial facility where the asset is installed
+    (format: FAC-XXXX; 28 distinct facilities).
+
+5.  asset_criticality_class
+    Business-impact tier assigned by the reliability engineering team.
+    Values: "Tier 1 – Critical" (failure causes immediate production stop),
+            "Tier 2 – Important" (failure causes partial capacity loss),
+            "Tier 3 – Standard" (failure has limited production impact).
+    Tier 1 assets receive the most frequent PM intervals and typically have
+    redundant units available.
+
+── Asset Context ─────────────────────────────────────────────────────────────
+
+6.  asset_age_years
+    Years since the asset was commissioned and placed in service. Older assets
+    (>15 years) have more accumulated wear, higher vibration baselines, and
+    significantly higher failure rates. Generated from a log-normal distribution;
+    range 0.2–30.0 years.
+
+7.  asset_model_generation
+    Hardware generation of the asset model.
+    Values: "Gen 1" (oldest design; highest failure rate),
+            "Gen 2" (mid-generation),
+            "Gen 3" (current; lowest failure rate).
+    Strongly correlated with asset age.
+
+8.  is_redundant_asset_available
+    Whether an identical standby asset is installed and ready for immediate
+    switch-over if this asset fails.
+    Values: "Yes", "No".
+    Redundancy does not prevent failure but determines downtime consequences.
+    ~45–65% of Tier 1 assets have a redundant unit.
+
+9.  operating_environment
+    Physical environment classification of the asset installation.
+    Values: "Indoor Clean" (controlled environment; lowest degradation rate),
+            "Indoor Industrial" (standard factory floor; dust, vibration),
+            "Outdoor" (weather-exposed),
+            "Harsh / Corrosive" (chemical exposure, high humidity, abrasives;
+            highest failure rate ~19.4%).
+
+10. manufacturer_id
+    Anonymised identifier of the OEM (Original Equipment Manufacturer)
+    (format: MFR-XXX; 10 distinct manufacturers). Manufacturer-level quality
+    and design differences are a useful clustering dimension.
+
+── IoT Vibration Telemetry ───────────────────────────────────────────────────
+
+11. vibration_rms_mm_s
+    Root Mean Square (RMS) vibration velocity measured by the IoT accelerometer
+    sensor, in millimetres per second (mm/s). Thresholds per ISO 10816:
+      < 2.8 mm/s  = Satisfactory (Green)
+      2.8–4.5     = Acceptable (Caution)
+      4.5–7.1     = Unsatisfactory (Warning)
+      > 7.1 mm/s  = Unacceptable (Danger — ~83% failure rate within 7 days)
+    KEY DRIVER: the strongest single continuous predictor in the dataset.
+
+12. vibration_peak_mm_s
+    Peak (maximum instantaneous) vibration velocity recorded during the
+    observation window. Always ≥ vibration_rms_mm_s. High peak-to-RMS ratios
+    (crest factor) can indicate impact events such as looseness or misalignment.
+
+13. vibration_trend_7d_delta
+    Change in vibration RMS (mm/s) over the 7 days preceding the observation
+    date. Positive values indicate deterioration; a delta >1.0 mm/s in 7 days
+    is a strong failure predictor. Range approximately −3.0 to +5.0 mm/s.
+
+14. vibration_kurtosis
+    Statistical kurtosis of the raw vibration time-series signal. Normal
+    rotating machinery has kurtosis ≈ 3.0 (Gaussian). Elevated values (>6–8)
+    indicate impulsive, non-Gaussian vibration characteristic of bearing
+    defects (rolling element wear, inner/outer race spalling). Range 2.0–50.0.
+
+── IoT Temperature Telemetry ─────────────────────────────────────────────────
+
+15. bearing_temp_c
+    Temperature of the main bearing housing in degrees Celsius, measured by
+    a contact or infrared IoT sensor. Normal operating range: 50–70°C; Warning:
+    70–90°C; Danger: >90°C. Elevated temperatures accelerate lubricant
+    degradation and bearing material fatigue. Range 30–130°C.
+
+16. bearing_temp_trend_7d_delta_c
+    Change in bearing temperature (°C) over the 7 days preceding the observation.
+    A positive trend of >3°C in 7 days indicates accelerating thermal degradation.
+    Range approximately −10 to +15°C.
+
+17. motor_winding_temp_c
+    Temperature of the stator winding in the driving motor, measured by an
+    embedded thermistor relayed via the IoT monitoring gateway. Values >120°C
+    indicate potential insulation breakdown risk. Range 35–160°C.
+
+18. ambient_temp_c
+    Ambient air temperature at the asset location, measured by a local IoT
+    environmental sensor. Used to contextualise bearing and winding temperatures
+    (a high bearing temp in a cool environment is more significant than the same
+    reading in a hot environment). Range −10 to +50°C.
+
+── IoT Electrical Telemetry ──────────────────────────────────────────────────
+
+19. motor_current_amps
+    RMS operating current draw of the driving motor in amperes, measured by
+    IoT current transformers. Increasing current at constant load can indicate
+    rotor bar damage, bearing deterioration, or winding fault. Range 1–400 A.
+
+20. current_imbalance_pct
+    Percentage voltage/current imbalance across the three phases of the motor
+    supply, as measured by the IoT power analyser. Values >2% are considered
+    problematic per NEMA standards; >5% causes overheating and accelerated
+    failure. Range 0–25%.
+
+21. power_factor
+    Electrical power factor (cosφ) of the motor, measured by the IoT power
+    analyser (0.0–1.0; 1.0 = unity). Deteriorating power factor (<0.75)
+    indicates reactive power increase due to winding degradation or capacitor
+    bank failure. Range 0.50–1.00.
+
+── IoT Pressure & Flow ───────────────────────────────────────────────────────
+
+22. inlet_pressure_bar
+    Fluid inlet pressure at the suction side of the asset (bar), measured
+    by an IoT pressure transducer. Applicable to Centrifugal Pumps,
+    Compressors, and Hydraulic Units; set to 0.0 for other asset types.
+
+23. outlet_pressure_bar
+    Fluid outlet (discharge) pressure at the delivery side of the asset (bar).
+    Set to 0.0 for non-pressure assets. Declining outlet pressure at constant
+    operating conditions can indicate impeller wear or internal leakage.
+
+24. differential_pressure_bar
+    Derived as outlet_pressure_bar − inlet_pressure_bar. The hydraulic head
+    developed by the asset. A decreasing differential pressure trend over time
+    is a strong indicator of internal wear for pumps and compressors.
+
+── IoT Acoustic Emission ─────────────────────────────────────────────────────
+
+25. acoustic_emission_db
+    Ultrasonic acoustic emission level (dB) measured by a high-frequency IoT
+    ultrasonic sensor at the bearing housing. Normal range: 20–35 dB; elevated
+    (>45 dB) indicates micro-crack propagation, early-stage lubrication failure,
+    or bearing race defects — often detectable weeks before vibration increases.
+    Range 10–80 dB.
+
+── Operating Hours ───────────────────────────────────────────────────────────
+
+26. operating_hours_since_last_pm
+    Cumulative operating hours elapsed since the most recent scheduled preventive
+    maintenance (PM) was completed on the asset, tracked by the IoT hour-meter.
+    High values (>4,000 hours) indicate the asset is overdue for PM and is
+    accumulating fatigue. Range 10–12,000 hours.
+
+── Asset Health Metrics ──────────────────────────────────────────────────────
+
+27. overall_equipment_effectiveness_pct
+    Overall Equipment Effectiveness (OEE) for this asset over the prior 30 days,
+    calculated as Availability × Performance × Quality from production IoT
+    data. World-class OEE is ~85%; values <65% signal chronic issues.
+    Range 20–100%.
+
+28. ai_health_index_score
+    Composite asset health score (0–100; 100 = perfect health) generated by
+    the IoT platform's built-in analytics engine, aggregating vibration, thermal,
+    electrical, and acoustic telemetry into a single risk index.
+    KEY DRIVER: strong monotone gradient — score ≥85 → 5.9% failure rate;
+    score <50 → 46.1% failure rate. Range 5–100.
+
+29. num_sensor_alerts_last_7d
+    Number of individual threshold-breach alerts generated by any IoT sensor
+    channel for this asset in the 7 days prior to the observation date.
+    KEY DRIVER: 0 alerts → 8.7% failure rate; 6+ alerts → 86.4% failure rate.
+    Range 0–20.
+
+30. num_sensor_alerts_last_30d
+    Cumulative count of IoT sensor alerts over the prior 30 days. Captures
+    chronic low-grade deterioration not always visible in the 7-day window.
+    Range 0–60.
+
+── Maintenance History ───────────────────────────────────────────────────────
+
+31. days_since_last_corrective_maintenance
+    Calendar days since the most recent corrective (unscheduled emergency)
+    maintenance was performed on this asset. Short intervals indicate a recently
+    recurring fault; long intervals may indicate the asset has been stable.
+    Range 0–730 days.
+
+32. prior_failures_last_12m
+    Count of unscheduled failure events recorded for this asset in the 12
+    months preceding the observation date. Repeat failures indicate systemic
+    reliability issues (e.g. chronic under-lubrication, misalignment, process
+    overloading). Range 0–6.
+
+33. scheduled_pm_due_within_7d
+    Whether a scheduled Preventive Maintenance (PM) task is due for this asset
+    within the 7-day prediction horizon.
+    Values: "Yes", "No".
+    Assets with imminent PM may see slightly lower unscheduled failure rates
+    as PM restores condition. ~8–18% of observations.
+
+── Operating Load ────────────────────────────────────────────────────────────
+
+34. avg_load_pct_last_7d
+    Average operating load over the prior 7 days as a percentage of the asset's
+    nameplate (rated) capacity, as measured by the IoT load monitoring system.
+    Values >95% indicate chronic overloading, accelerating wear. Range 20–110%.
+
+35. has_been_run_above_rated_load_last_7d
+    Whether the asset's operating load exceeded 100% of nameplate capacity at
+    any point during the prior 7 days, as recorded by the IoT monitoring system.
+    Values: "Yes", "No".
+    Overloading increases failure rate from ~13.6% to ~18.0%.
+
+36. unscheduled_failure_within_7d
+    Binary variable (1 = failure within 7 days, 0 = no failure).
+    Set to 1 when the IoT event log records an unscheduled maintenance work
+    order raised within 7 calendar days of the observation snapshot date.
+    Overall prevalence: ~14.3% of asset-day observations.
